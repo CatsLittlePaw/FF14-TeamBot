@@ -1,0 +1,84 @@
+{
+  "versions": [
+    {"id": "7", "label": "7.x 金曦之遺輝"},
+    {"id": "6", "label": "6.x 曉月之終途"},
+    {"id": "5", "label": "5.x 暗影之逆焰"},
+    {"id": "4", "label": "4.x 紅蓮之狂潮"},
+    {"id": "3", "label": "3.x 蒼穹之禁城"},
+    {"id": "2", "label": "2.x 重生之境"}
+  ],
+  "categories": [
+    {"id": "high_end", "label": "高難度", "subs": [
+      {"id": "savage", "label": "零式", "size": 8},
+      {"id": "ultimate", "label": "絕境戰", "size": 8},
+      {"id": "extreme", "label": "極神／殲殛戰", "size": 8},
+      {"id": "criterion", "label": "零式異聞", "size": 4},
+      {"id": "unreal", "label": "幻巧戰", "size": 8}
+    ]},
+    {"id": "normal", "label": "一般內容", "subs": [
+      {"id": "raid", "label": "大型任務（普通）", "size": 8},
+      {"id": "trial", "label": "討伐殲滅戰", "size": 8},
+      {"id": "alliance", "label": "24 人團隊任務", "size": 24},
+      {"id": "dungeon", "label": "迷宮副本", "size": 4}
+    ]},
+    {"id": "other", "label": "野外／其他", "subs": [
+      {"id": "maps", "label": "藏寶圖", "size": 8},
+      {"id": "field", "label": "特殊野外區域", "size": 8},
+      {"id": "deep", "label": "深層迷宮", "size": 4},
+      {"id": "misc", "label": "其他活動（坐騎／幻化農、拍照…）", "size": 8}
+    ]}
+  ],
+  "duties": [
+    {"id": "m1s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：輕量級1 零式", "aliases": ["M1S", "輕量1"]},
+    {"id": "m2s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：輕量級2 零式", "aliases": ["M2S", "輕量2"]},
+    {"id": "m3s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：輕量級3 零式", "aliases": ["M3S", "輕量3"]},
+    {"id": "m4s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：輕量級4 零式", "aliases": ["M4S", "輕量4"]},
+    {"id": "m5s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：中量級1 零式", "aliases": ["M5S", "中量1"]},
+    {"id": "m6s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：中量級2 零式", "aliases": ["M6S", "中量2"]},
+    {"id": "m7s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：中量級3 零式", "aliases": ["M7S", "中量3"]},
+    {"id": "m8s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：中量級4 零式", "aliases": ["M8S", "中量4"]},
+    {"id": "m9s",  "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：重量級1 零式", "aliases": ["M9S", "重量1"]},
+    {"id": "m10s", "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：重量級2 零式", "aliases": ["M10S", "重量2"]},
+    {"id": "m11s", "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：重量級3 零式", "aliases": ["M11S", "重量3"]},
+    {"id": "m12s", "version": "7", "category": "high_end", "sub": "savage", "name": "至天之座阿卡狄亞：重量級4 零式", "aliases": ["M12S", "重量4"]},
+
+    {"id": "fru",  "version": "7", "category": "high_end", "sub": "ultimate", "name": "光暗未來絕境戰", "aliases": ["FRU", "絕伊甸"]},
+    {"id": "top",  "version": "6", "category": "high_end", "sub": "ultimate", "name": "歐米茄絕境驗證戰", "aliases": ["TOP", "絕歐"]},
+    {"id": "dsr",  "version": "6", "category": "high_end", "sub": "ultimate", "name": "幻想龍詩絕境戰", "aliases": ["DSR", "絕龍詩"]},
+    {"id": "tea",  "version": "5", "category": "high_end", "sub": "ultimate", "name": "亞歷山大絕境戰", "aliases": ["TEA", "絕亞"]},
+    {"id": "uwu",  "version": "4", "category": "high_end", "sub": "ultimate", "name": "究極神兵絕境戰", "aliases": ["UWU", "絕神兵"]},
+    {"id": "ucob", "version": "4", "category": "high_end", "sub": "ultimate", "name": "巴哈姆特絕境戰", "aliases": ["UCOB", "絕巴哈"]},
+
+    {"id": "ex1", "version": "7", "category": "high_end", "sub": "extreme", "name": "佐拉加殲殛戰", "aliases": ["EX1", "極佐拉加"]},
+    {"id": "ex2", "version": "7", "category": "high_end", "sub": "extreme", "name": "瓦利加曼達殲殛戰", "aliases": ["EX2", "極瓦利加曼達"]},
+    {"id": "ex3", "version": "7", "category": "high_end", "sub": "extreme", "name": "永恆女王殲殛戰", "aliases": ["EX3", "極女王"]},
+    {"id": "ex4", "version": "7", "category": "high_end", "sub": "extreme", "name": "澤蕾妮婭殲殛戰", "aliases": ["EX4", "極澤蕾妮婭"]},
+
+    {"id": "amt", "version": "7", "category": "high_end", "sub": "criterion", "name": "零式異聞 商客奇譚", "aliases": ["AMT", "異聞商客"]},
+    {"id": "aai", "version": "6", "category": "high_end", "sub": "criterion", "name": "零式異聞 阿羅阿羅島", "aliases": ["AAI", "異聞阿羅阿羅"]},
+    {"id": "amr", "version": "6", "category": "high_end", "sub": "criterion", "name": "零式異聞 六根山", "aliases": ["AMR", "異聞六根山"]},
+    {"id": "ass", "version": "6", "category": "high_end", "sub": "criterion", "name": "零式異聞 希拉狄哈水道", "aliases": ["ASS", "異聞水道"]},
+
+    {"id": "m1n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：輕量級1", "aliases": ["M1N"]},
+    {"id": "m2n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：輕量級2", "aliases": ["M2N"]},
+    {"id": "m3n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：輕量級3", "aliases": ["M3N"]},
+    {"id": "m4n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：輕量級4", "aliases": ["M4N"]},
+    {"id": "m5n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：中量級1", "aliases": ["M5N"]},
+    {"id": "m6n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：中量級2", "aliases": ["M6N"]},
+    {"id": "m7n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：中量級3", "aliases": ["M7N"]},
+    {"id": "m8n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：中量級4", "aliases": ["M8N"]},
+    {"id": "m9n",  "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：重量級1", "aliases": ["M9N"]},
+    {"id": "m10n", "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：重量級2", "aliases": ["M10N"]},
+    {"id": "m11n", "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：重量級3", "aliases": ["M11N"]},
+    {"id": "m12n", "version": "7", "category": "normal", "sub": "raid", "name": "至天之座阿卡狄亞：重量級4", "aliases": ["M12N"]},
+
+    {"id": "map7", "version": "7", "category": "other", "sub": "maps", "name": "藏寶圖（金曦版本 G17）", "aliases": ["G17", "挖寶"]},
+    {"id": "map6", "version": "6", "category": "other", "sub": "maps", "name": "藏寶圖（曉月版本 G15）", "aliases": ["G15", "挖寶"]},
+    {"id": "oc",   "version": "7", "category": "other", "sub": "field", "name": "新月島（Occult Crescent）", "aliases": ["OC", "新月島"]},
+    {"id": "bozja","version": "5", "category": "other", "sub": "field", "name": "南方博茲雅戰線", "aliases": ["博茲雅", "Bozja"]},
+    {"id": "eureka","version": "4", "category": "other", "sub": "field", "name": "禁地優雷卡", "aliases": ["優雷卡", "Eureka"]},
+    {"id": "eo",   "version": "6", "category": "other", "sub": "deep", "name": "正統優雷卡", "aliases": ["EO", "深層迷宮"]},
+    {"id": "hoh",  "version": "4", "category": "other", "sub": "deep", "name": "天之御柱", "aliases": ["HoH", "深層迷宮"]},
+    {"id": "potd", "version": "2", "category": "other", "sub": "deep", "name": "死者宮殿", "aliases": ["PotD", "深層迷宮"]}
+  ]
+}
