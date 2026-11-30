@@ -414,12 +414,22 @@ class AfterPublishView(AutoDeleteView):
 
 
 def _pick_tags(forum: discord.ForumChannel, d: dict) -> list[discord.ForumTag]:
-    """論壇裡若有同名標籤（例如「零式」「開荒團」「7.x」）就自動套上。"""
+    """論壇裡若有同名標籤（例如「零式」「開荒團」「7.x」）就自動套上。
+
+    .env 的 FORUM_DEFAULT_TAG 有設定時一律加上該標籤；論壇要求「發文必須選標籤」但一個都沒對上時，
+    改用預設標籤，沒設定就用論壇的第一個標籤（避免 Discord 拒絕發文）。
+    """
     wanted = {
         CATALOG.category_label(d["category"]), CATALOG.sub_label(d["category"], d["sub"]),
         PARTY_TYPE[d["party_type"]], FREQUENCY[d["frequency"]], f"{d['version']}.x",
     }
-    return [t for t in forum.available_tags if t.name in wanted][:5]
+    tags = [t for t in forum.available_tags if t.name in wanted]
+    default = next((t for t in forum.available_tags if t.name == config.FORUM_DEFAULT_TAG), None)
+    if default and default not in tags:
+        tags.insert(0, default)
+    if not tags and forum.flags.require_tag and forum.available_tags:
+        tags = [next((t for t in forum.available_tags if not t.moderated), forum.available_tags[0])]
+    return tags[:5]
 
 
 async def get_forum(client: discord.Client) -> discord.ForumChannel:
@@ -452,6 +462,15 @@ async def publish(client: discord.Client, guild_id: int, leader_id: int, d: dict
             name=d["title"][:100], embed=recruit_embed(db.get_recruit(rid)), files=files,
             view=post_view(rid), applied_tags=_pick_tags(forum, d),
         )
+    except discord.Forbidden:
+        db.delete_recruit(rid)
+        need = "檢視頻道、傳送訊息（論壇裡叫「建立貼文」）、在討論串中傳送訊息、嵌入連結、讀取訊息歷史"
+        if files:
+            need += "、附加檔案"
+        raise RuntimeError(
+            f"機器人沒有權限在 #{forum.name} 發文。請到該論壇頻道（和它所在的分類）的「編輯頻道 → 權限」，"
+            f"讓機器人的身分組開啟：{need}"
+        ) from None
     except Exception:
         db.delete_recruit(rid)
         raise

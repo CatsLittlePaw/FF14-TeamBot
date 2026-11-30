@@ -39,6 +39,13 @@ def position_label(size: int, key: str) -> str:
     return dict(positions_for(size)).get(key, key)
 
 
+def slot_suffix(info: dict | None) -> str:
+    """位置後面的「｜職業｜名稱」；資料存在 data["slots"][位置] = {job, name, user_id}。"""
+    if not info:
+        return ""
+    return "".join(f"｜{info[k]}" for k in ("job", "name") if info.get(k))
+
+
 def recruit_embed(rec: dict) -> discord.Embed:
     d = rec["data"]
     filled = set(rec["filled"])
@@ -70,7 +77,9 @@ def recruit_embed(rec: dict) -> discord.Embed:
         if d.get("guide_note"):
             links += "\n-# 打法說明請按「📖 攻略」查看"
         embed.add_field(name="📖 攻略", value=links[:1024], inline=False)
-    lines = [f"{'✅' if k in filled else '⬜'} {label}" for k, label in slots]
+    info = d.get("slots") or {}
+    lines = [f"{'✅' if k in filled else '⬜'} {label}" + (slot_suffix(info.get(k)) if k in filled else "")
+             for k, label in slots]
     embed.add_field(name=f"隊伍狀態（缺 {missing} / {len(slots)}）", value="\n".join(lines), inline=False)
     embed.set_footer(text=f"招募編號 #{rec['id']}・" + ("團隊已解散" if disbanded else "招募已結束" if closed else "按「應徵」申請加入"))
     return embed
@@ -129,6 +138,25 @@ class AutoDeleteView(discord.ui.View):
 
 async def get_channel(client: discord.Client, channel_id: int):
     return client.get_channel(channel_id) or await client.fetch_channel(channel_id)
+
+
+async def member_name(client: discord.Client, guild_id: int | None, user_id: int) -> str:
+    """成員在伺服器裡的顯示名稱（找不到時用帳號名稱）。"""
+    guild = client.get_guild(guild_id) if guild_id else None
+    if guild:
+        member = guild.get_member(user_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(user_id)
+            except discord.HTTPException:
+                member = None
+        if member:
+            return member.display_name
+    try:
+        user = client.get_user(user_id) or await client.fetch_user(user_id)
+        return user.display_name
+    except discord.HTTPException:
+        return f"成員 {user_id}"
 
 
 async def announce(client: discord.Client, channel_id: int, content: str, ping: list[int] = (), **kwargs) -> None:

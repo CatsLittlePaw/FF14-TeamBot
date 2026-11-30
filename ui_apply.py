@@ -9,8 +9,8 @@ import discord
 
 import db
 import sticky
-from common import (ANY, APP_STATUS, AutoDeleteView, announce, dm, get_channel, is_manager,
-                    position_label, positions_for, recruit_embed)
+from common import (ANY, APP_STATUS, AutoDeleteView, announce, dm, get_channel, is_manager, member_name,
+                    position_label, positions_for, recruit_embed, slot_suffix)
 from ui_loot import GearRegisterView, LootView, TablePublishView, publish_table, table_embed
 from ui_guide import GuideModal, GuideView, guide_embed
 from ui_poll import PollModal, close_poll, refresh_poll
@@ -238,10 +238,15 @@ class ReviewButton(discord.ui.DynamicItem[discord.ui.Button], template=r"rc:revi
         if app["status"] == "accepted":
             size = rec["data"]["size"]
             if len(app["positions"]) == 1 and app["positions"][0] != ANY and app["positions"][0] not in rec["filled"]:
-                rec["filled"].append(app["positions"][0])
+                pos = app["positions"][0]
+                rec["filled"].append(pos)
                 db.update_filled(rec["id"], rec["filled"])
+                # 位置後面自動填上應徵時的職業和應徵者名稱
+                name = await member_name(interaction.client, rec["guild_id"], app["user_id"])
+                rec["data"].setdefault("slots", {})[pos] = {"job": app["jobs"], "name": name, "user_id": app["user_id"]}
+                db.update_recruit_data(rec["id"], rec["data"])
                 filled_changed = True
-                note = f"已自動把「{position_label(size, app['positions'][0])}」標記為有人。"
+                note = f"已自動把「{position_label(size, pos)}」標記為有人，並填上 {app['jobs']}｜{name}。"
             else:
                 note = "應徵者選了多個／不限位置，請在招募貼文按「🧭 我的選單」→「✏️ 更新隊伍狀態」標記實際位置。"
 
@@ -290,37 +295,158 @@ class PartyEditButton(discord.ui.DynamicItem[discord.ui.Button], template=r"rc:p
         rec = db.get_recruit(self.recruit_id)
         if rec is None or not is_manager(interaction.user, rec):
             return await interaction.response.send_message("只有團長可以更新隊伍狀態。", ephemeral=True)
-        await interaction.response.send_message(
-            "勾選目前**已經有人**的位置（取消勾選＝改回招募中）。", view=PartyEditView(interaction, rec), ephemeral=True,
-        )
+        await interaction.response.defer(ephemeral=True, thinking=True)  # 查成員名稱可能需要一點時間
+        apps = [a for a in db.list_applications(rec["id"], status="accepted") if a["user_id"] != rec["leader_id"]]
+        members = [(a["user_id"], await member_name(interaction.client, rec["guild_id"], a["user_id"]), a["jobs"])
+                   for a in apps]
+        view = PartyEditView(interaction, rec, members)
+        await interaction.edit_original_response(content=view.content(), view=view)
 
 
 class PartyEditView(AutoDeleteView):
-    def __init__(self, origin, rec: dict):
-        super().__init__(origin)
-        self.rec = rec
-        slots = positions_for(rec["data"]["size"])
-        self.select = discord.ui.Select(
-            placeholder="已經有人的位置（可複選，可全部取消）", min_values=0, max_values=len(slots),
-            options=[discord.SelectOption(label=label, value=k, default=k in rec["filled"]) for k, label in slots],
-        )
-        self.select.callback = self.on_pick
-        self.add_item(self.select)
+    """團長更新隊伍狀態：勾選有人的位置，並編輯每個位置的職業／名稱。"""
 
-    async def on_pick(self, interaction: discord.Interaction):
-        rec = db.get_recruit(self.rec["id"])
-        rec["filled"] = list(self.select.values)
-        db.update_filled(rec["id"], rec["filled"])
-        for opt in self.select.options:
-            opt.default = opt.value in rec["filled"]
-        await interaction.response.edit_message(content="✅ 已更新隊伍狀態，可繼續調整。", view=self)
-        await refresh_post(interaction.client, rec)
+    def __init__(self, origin, rec: dict, members: list[tuple[int, str, str]]):
+        super().__init__(origin, idle=180)
+        self.rec = rec
+        self.members = members[:25]  # (user_id, 名稱, 應徵時填的職業)
+        self.editing: str | None = None  # 正在編輯職業／名稱的位置
+        self.render()
+
+    # ---------- 畫面
+
+    def _slots(self) -> dict:
+        return self.rec["data"].setdefault("slots", {})
+
+    def content(self) -> str:
+        size, filled, info = self.rec["data"]["size"], self.rec["filled"], self._slots()
+        lines = [f"{'✅' if k in filled else '⬜'} {label}" + (slot_suffix(info.get(k)) if k in filled else "")
+                 for k, label in positions_for(size)]
+        text = ("✏️ **更新隊伍狀態**（只有你看得到）\n"
+                "① 第一個選單勾選**已經有人**的位置（取消勾選＝改回招募中）\n"
+                "② 第二個選單選一個位置，再從已錄取成員帶入，或手動輸入職業／名稱\n\n" + "\n".join(lines))
+        if self.editing:
+            text += f"\n\n正在編輯：**{position_label(size, self.editing)}**"
+        return text
+
+    def render(self) -> None:
+        self.clear_items()
+        size, filled, info = self.rec["data"]["size"], self.rec["filled"], self._slots()
+        slots = positions_for(size)
+
+        filled_sel = discord.ui.Select(
+            placeholder="① 已經有人的位置（可複選，可全部取消）", min_values=0, max_values=len(slots), row=0,
+            options=[discord.SelectOption(label=label, value=k, default=k in filled) for k, label in slots],
+        )
+        filled_sel.callback = lambda i: self.on_filled(i, filled_sel.values)
+        self.add_item(filled_sel)
+
+        filled_slots = [(k, label) for k, label in slots if k in filled]
+        edit_sel = discord.ui.Select(
+            placeholder="② 選擇要編輯職業／名稱的位置" if filled_slots else "② 先在上面勾選有人的位置", row=1,
+            options=[discord.SelectOption(label=label, value=k, default=k == self.editing,
+                                          description=slot_suffix(info.get(k)).lstrip("｜")[:100] or "（尚未填寫）")
+                     for k, label in filled_slots] or [discord.SelectOption(label="（無）", value="_")],
+            disabled=not filled_slots,
+        )
+        edit_sel.callback = lambda i: self.on_edit_pick(i, edit_sel.values[0])
+        self.add_item(edit_sel)
+
+        if not self.editing:
+            return
+        if self.members:
+            member_sel = discord.ui.Select(
+                placeholder="從已錄取成員帶入（自動填入職業＋名稱）", row=2,
+                options=[discord.SelectOption(label=name[:100], value=str(uid), description=f"職業：{jobs}"[:100])
+                         for uid, name, jobs in self.members],
+            )
+            member_sel.callback = lambda i: self.on_member_pick(i, int(member_sel.values[0]))
+            self.add_item(member_sel)
+        manual = discord.ui.Button(label="手動輸入", emoji="⌨️", style=discord.ButtonStyle.primary, row=3)
+        manual.callback = self.on_manual
+        self.add_item(manual)
+        clear = discord.ui.Button(label="清除這格的職業／名稱", emoji="🧹", row=3,
+                                  disabled=self.editing not in info)
+        clear.callback = self.on_clear
+        self.add_item(clear)
+
+    async def refresh(self, interaction: discord.Interaction, save: bool = True) -> None:
+        if save:
+            db.update_filled(self.rec["id"], self.rec["filled"])
+            db.update_recruit_data(self.rec["id"], self.rec["data"])
+        self.render()
+        await interaction.response.edit_message(content=self.content(), view=self)
+        if save:
+            await refresh_post(interaction.client, self.rec)
+
+    # ---------- 操作
+
+    async def on_filled(self, interaction: discord.Interaction, values: list[str]):
+        self.rec = db.get_recruit(self.rec["id"])
+        self.rec["filled"] = list(values)
+        info = self._slots()
+        for k in [k for k in info if k not in values]:  # 改回招募中的位置，清掉職業／名稱
+            info.pop(k)
+        if self.editing not in values:
+            self.editing = None
+        await self.refresh(interaction)
+
+    async def on_edit_pick(self, interaction: discord.Interaction, key: str):
+        self.editing = key if key != "_" else None
+        await self.refresh(interaction, save=False)
+
+    async def on_member_pick(self, interaction: discord.Interaction, uid: int):
+        name, jobs = next((n, j) for u, n, j in self.members if u == uid)
+        info = self._slots()
+        for k in [k for k, v in info.items() if v.get("user_id") == uid]:  # 一位成員只佔一格
+            info.pop(k)
+        info[self.editing] = {"job": jobs, "name": name, "user_id": uid}
+        await self.refresh(interaction)
+
+    async def on_manual(self, interaction: discord.Interaction):
+        await self.open_modal(interaction, SlotModal(self))
+
+    async def on_clear(self, interaction: discord.Interaction):
+        self._slots().pop(self.editing, None)
+        await self.refresh(interaction)
+
+
+class SlotModal(discord.ui.Modal):
+    def __init__(self, view: PartyEditView):
+        size = view.rec["data"]["size"]
+        super().__init__(title=f"編輯 {position_label(size, view.editing)}"[:45], timeout=900)
+        self.view_ref = view
+        current = view._slots().get(view.editing) or {}
+        self.job = discord.ui.TextInput(label="職業", required=False, max_length=30,
+                                        default=current.get("job") or None, placeholder="例如：忍者")
+        self.name = discord.ui.TextInput(label="名稱", required=False, max_length=40,
+                                         default=current.get("name") or None, placeholder="例如：遊戲角色名或暱稱")
+        self.add_item(self.job)
+        self.add_item(self.name)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        view = self.view_ref
+        view.touch()
+        info = view._slots()
+        job, name = self.job.value.strip(), self.name.value.strip()
+        if not job and not name:
+            info.pop(view.editing, None)
+        else:
+            old = info.get(view.editing) or {}
+            # 名稱沒改就保留原本對應的成員（退出／踢出時才能自動清空這格）
+            uid = old.get("user_id") if old.get("name") == name else None
+            info[view.editing] = {"job": job, "name": name, "user_id": uid}
+        await view.refresh(interaction)
 
 
 class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template=r"rc:close:(?P<rid>\d+)"):
-    def __init__(self, recruit_id: int):
+    """關閉招募；已關閉時同一顆按鈕變成「重啟招募」（按下時依資料庫目前狀態決定做哪一個）。"""
+
+    def __init__(self, recruit_id: int, closed: bool = False):
         super().__init__(discord.ui.Button(
-            label="關閉招募", emoji="🔒", style=discord.ButtonStyle.danger, custom_id=f"rc:close:{recruit_id}",
+            label="重啟招募" if closed else "關閉招募", emoji="🔓" if closed else "🔒",
+            style=discord.ButtonStyle.success if closed else discord.ButtonStyle.danger,
+            custom_id=f"rc:close:{recruit_id}",
         ))
         self.recruit_id = recruit_id
 
@@ -331,7 +457,11 @@ class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template=r"rc:close
     async def callback(self, interaction: discord.Interaction):
         rec = db.get_recruit(self.recruit_id)
         if rec is None or not is_manager(interaction.user, rec):
-            return await interaction.response.send_message("只有團長可以關閉招募。", ephemeral=True)
+            return await interaction.response.send_message("只有團長可以關閉或重啟招募。", ephemeral=True)
+        if rec["status"] == "disbanded":
+            return await interaction.response.send_message("這個團隊已經解散了。", ephemeral=True)
+        if rec["status"] == "closed":
+            return await self.reopen(interaction, rec)
         db.set_recruit_status(rec["id"], "closed")
         rec["status"] = "closed"
         # 按鈕可能是在開頭訊息或最下面的快捷按鈕列上按的，兩邊都由 refresh_post 更新
@@ -357,6 +487,28 @@ class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template=r"rc:close
             db.set_application_status(app["id"], "rejected")
             await dm(interaction.client, app["user_id"],
                      f"招募「{rec['data']['title']}」已經停止招募，你的應徵（編號 `{app['id']}`）未被錄取，感謝你的應徵 🙏")
+
+    async def reopen(self, interaction: discord.Interaction, rec: dict) -> None:
+        db.set_recruit_status(rec["id"], "open")
+        rec["status"] = "open"
+        await interaction.response.defer()
+        await refresh_post(interaction.client, rec)  # 「🙋 應徵」重新啟用、拿掉［已關閉］
+        slots = positions_for(rec["data"]["size"])
+        missing = [label for k, label in slots if k not in rec["filled"]]
+        await interaction.followup.send(
+            "🔓 已重啟招募，貼文上的「🙋 應徵」重新開放。" +
+            ("" if missing else "\n⚠️ 目前隊伍是滿的，請先到「✏️ 更新隊伍狀態」取消已空出來的位置，別人才能應徵。"),
+            ephemeral=True,
+        )
+        # 在貼文公告並 @ 已加入的成員
+        members = [u for u in db.accepted_user_ids(rec["id"]) if u != interaction.user.id]
+        await announce(
+            interaction.client, rec["thread_id"],
+            f"🔓 團長 {interaction.user.display_name} 重新開放招募「{rec['data']['title']}」"
+            f"（缺 {len(missing)} / {len(slots)}：{'、'.join(missing) or '目前無'}）。\n"
+            + " ".join(f"<@{u}>" for u in members),
+            ping=members,
+        )
 
 
 # ---------------------------------------------------------------- 團隊工具
@@ -508,12 +660,20 @@ async def remove_member(client: discord.Client, rec: dict, app: dict, uid: int, 
     thread_id, size = rec["thread_id"], rec["data"]["size"]
     db.set_application_status(app["id"], status)
 
-    # 位置改回招募中：只選一個位置的人才知道他佔哪一格
+    # 位置改回招募中：優先看位置上記錄的成員；沒記錄時，只選一個位置的人才知道他佔哪一格
+    slots = rec["data"].setdefault("slots", {})
+    seats = [k for k, v in slots.items() if v.get("user_id") == uid]
     pos = app["positions"]
-    if len(pos) == 1 and pos[0] != ANY and pos[0] in rec["filled"]:
-        rec["filled"].remove(pos[0])
+    if not seats and len(pos) == 1 and pos[0] != ANY and pos[0] in rec["filled"]:
+        seats = [pos[0]]
+    for k in seats:
+        slots.pop(k, None)
+        if k in rec["filled"]:
+            rec["filled"].remove(k)
+    if seats:
         db.update_filled(rec["id"], rec["filled"])
-        seat = f"「{position_label(size, pos[0])}」已自動改回招募中。"
+        db.update_recruit_data(rec["id"], rec["data"])
+        seat = "、".join(f"「{position_label(size, k)}」" for k in seats) + "已自動改回招募中。"
     else:
         seat = "他當初選了多個／不限位置，請在「🧭 我的選單」→「✏️ 更新隊伍狀態」調整空出來的位置。"
     await refresh_post(client, rec)
@@ -797,9 +957,10 @@ class LeaderMenuView(AutoDeleteView):
         super().__init__(origin, idle=180)
         rid = rec["id"]
         has_poll = bool(db.open_polls(rec["thread_id"]))
+        self.closed = rec["status"] == "closed"
         rows = [
-            # 隊伍
-            [PartyEditButton(rid), CloseButton(rid), ToolButton(rid, "guide_edit")],
+            # 隊伍（已停止招募時，「關閉招募」變成「重啟招募」）
+            [PartyEditButton(rid), CloseButton(rid, closed=self.closed), ToolButton(rid, "guide_edit")],
             # 出團與裝備
             [ToolButton(rid, "poll"), ToolButton(rid, "pollclose"), ToolButton(rid, "gear"),
              ToolButton(rid, "loot"), ToolButton(rid, "tpub")],
@@ -810,15 +971,14 @@ class LeaderMenuView(AutoDeleteView):
             for item in items:
                 item.item.row = row
                 self.add_item(item)
-        rows[0][1].item.disabled = rec["status"] != "open"  # 已停止招募
-        rows[1][1].item.disabled = not has_poll              # 沒有進行中的投票
+        rows[1][1].item.disabled = not has_poll  # 沒有進行中的投票
 
-    @staticmethod
-    def content() -> str:
+    def content(self) -> str:
         return (
             "👑 **團長選單**（只有你看得到）\n"
-            "・隊伍：✏️ 更新隊伍狀態、🔒 關閉招募、✏️ 設定攻略\n"
-            "・出團與裝備：📅 發起／🔒 結束出團投票、📋 缺裝登記、🎁 掉落分配、📢 公開缺裝總表\n"
+            + ("・隊伍：✏️ 更新隊伍狀態、🔓 重啟招募（目前已停止招募）、✏️ 設定攻略\n" if self.closed
+               else "・隊伍：✏️ 更新隊伍狀態、🔒 關閉招募、✏️ 設定攻略\n")
+            + "・出團與裝備：📅 發起／🔒 結束出團投票、📋 缺裝登記、🎁 掉落分配、📢 公開缺裝總表\n"
             "・成員：👢 踢出成員、💥 解散團隊"
         )
 
